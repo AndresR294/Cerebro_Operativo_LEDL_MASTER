@@ -1,1 +1,171 @@
-(Copia el código HTML completo con la lógica de Canvas integrada)
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#020b17">
+  <meta name="description" content="Visualización local del Cerebro Operativo LEDL 360 e información de una captura de estado IPFS.">
+  <link rel="icon" href="data:,">
+  <title>Cerebro Operativo LEDL 360</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --cyan: #35e0ff;
+      --gold: #ffb53a;
+      --text: #c9e8f7;
+      --panel: rgba(3, 16, 32, .88);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background: radial-gradient(ellipse at 50% 40%, #06223a, #020b17 72%);
+      color: var(--text);
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main { width: min(100% - 32px, 920px); margin: 0 auto; padding: 28px 0 42px; }
+    header, .panel {
+      border: 1px solid rgba(53, 224, 255, .42);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: 0 0 22px rgba(53, 224, 255, .1);
+    }
+    header { padding: 20px; }
+    h1 { margin: 0; color: var(--cyan); font-size: clamp(1.25rem, 4vw, 2rem); }
+    h2 { margin: 0 0 12px; color: var(--cyan); font-size: 1.1rem; }
+    p { margin: 8px 0 0; }
+    .eyebrow { color: var(--gold); font-size: .8rem; font-weight: 700; letter-spacing: .12em; }
+    .snapshot { margin-top: 8px; color: #a8c9dc; font-size: .88rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
+    .panel { padding: 16px; }
+    .metric { color: var(--gold); font: 700 1.6rem ui-monospace, monospace; }
+    .label { color: #9fbfd1; font-size: .9rem; }
+    .visual { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 14px; }
+    canvas { display: block; width: 100%; height: min(52vh, 360px); min-height: 240px; }
+    .note { color: #9fbfd1; font-size: .88rem; }
+    .status { display: inline-flex; align-items: center; gap: 8px; color: #8dffd1; font-weight: 700; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #54f0ab; box-shadow: 0 0 10px #54f0ab; }
+    a { color: var(--cyan); }
+    footer { padding: 16px 4px; color: #819eaf; font-size: .82rem; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">LO IMPOSIBLE NO EXISTE</div>
+      <h1>Cerebro Operativo LEDL™ 360</h1>
+      <p>Visualización local del conectoma operativo y resumen de estado IPFS.</p>
+      <p class="snapshot">La información de IPFS es una captura proporcionada por el operador; esta página no consulta ni controla un nodo.</p>
+    </header>
+
+    <section class="grid" aria-label="Resumen IPFS">
+      <article class="panel">
+        <h2>Estado informado</h2>
+        <div class="status"><span class="dot" aria-hidden="true"></span>Conectado a IPFS</div>
+        <p class="label">Kubo v0.43.1 · escritorio</p>
+      </article>
+      <article class="panel">
+        <h2>Datos albergados</h2>
+        <div class="metric">43 MiB</div>
+        <p class="label">Tamaño indicado en la captura</p>
+      </article>
+      <article class="panel">
+        <h2>Pares descubiertos</h2>
+        <div class="metric">250</div>
+        <p class="label">Conteo indicado en la captura</p>
+      </article>
+    </section>
+
+    <section class="panel visual" aria-labelledby="visual-title">
+      <h2 id="visual-title">Mapa virtualizado 360°</h2>
+      <canvas id="scene" role="img" aria-label="Cubo LEDL animado; arrastra para girar"></canvas>
+      <p class="note">Arrastra para girar. La animación se ejecuta en este navegador y no transmite datos.</p>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <h2>Privacidad de red</h2>
+        <p class="note">Se omitieron las direcciones LAN, loopback y de pares de la captura. Mantén la API Kubo limitada a loopback y no publiques claves privadas, credenciales ni datos de wallets.</p>
+      </article>
+      <article class="panel">
+        <h2>Integración selectiva</h2>
+        <p class="note">Se incorporó una visualización estática y la documentación segura de IPFS. Consulta <a href="docs/IPFS.md">notas de integración y repositorios fuente</a>.</p>
+      </article>
+    </section>
+    <footer>Las métricas son informativas y no representan telemetría en tiempo real.</footer>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      const canvas = document.querySelector("#scene");
+      const context = canvas.getContext("2d");
+      const vertices = [
+        [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+        [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]
+      ];
+      const edges = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+      let yaw = .55;
+      let pitch = -.25;
+      let pointer = null;
+      let last = 0;
+      let width = 0;
+      let height = 0;
+      const resize = () => {
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const box = canvas.getBoundingClientRect();
+        width = box.width;
+        height = box.height;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      };
+      const draw = (time) => {
+        const elapsed = Math.min((time - last) / 1000, .05);
+        last = time;
+        if (pointer === null && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) yaw += elapsed * .16;
+        context.clearRect(0, 0, width, height);
+        const scale = Math.min(width, height) * .27;
+        const projected = vertices.map(([x, y, z]) => {
+          const x1 = x * Math.cos(yaw) - z * Math.sin(yaw);
+          const z1 = x * Math.sin(yaw) + z * Math.cos(yaw);
+          const y1 = y * Math.cos(pitch) - z1 * Math.sin(pitch);
+          const z2 = y * Math.sin(pitch) + z1 * Math.cos(pitch);
+          const perspective = 3.8 / (3.8 + z2);
+          return [width / 2 + x1 * scale * perspective, height / 2 - y1 * scale * perspective, z2];
+        });
+        context.lineWidth = 1.4;
+        for (const [a, b] of edges) {
+          context.beginPath();
+          context.moveTo(projected[a][0], projected[a][1]);
+          context.lineTo(projected[b][0], projected[b][1]);
+          context.strokeStyle = projected[a][2] + projected[b][2] > 0
+            ? "rgba(255,181,58,.8)" : "rgba(53,224,255,.82)";
+          context.shadowColor = context.strokeStyle;
+          context.shadowBlur = 12;
+          context.stroke();
+        }
+        context.shadowBlur = 0;
+        requestAnimationFrame(draw);
+      };
+      canvas.addEventListener("pointerdown", (event) => {
+        pointer = [event.clientX, event.clientY];
+        canvas.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!pointer) return;
+        yaw += (event.clientX - pointer[0]) * .008;
+        pitch = Math.max(-1.1, Math.min(1.1, pitch + (event.clientY - pointer[1]) * .008));
+        pointer = [event.clientX, event.clientY];
+      });
+      const stopDrag = () => { pointer = null; };
+      canvas.addEventListener("pointerup", stopDrag);
+      canvas.addEventListener("pointercancel", stopDrag);
+      window.addEventListener("resize", resize);
+      resize();
+      requestAnimationFrame(draw);
+    })();
+  </script>
+</body>
+</html>
